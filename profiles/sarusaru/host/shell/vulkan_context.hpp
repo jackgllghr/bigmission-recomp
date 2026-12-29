@@ -54,6 +54,11 @@ namespace sarusaru::shell {
 [[nodiscard]] std::optional<VkSurfaceFormatKHR> encoded_swapchain_format(
     std::span<const VkSurfaceFormatKHR> formats);
 
+// How to present. The game paces itself to guest time, so its presentation
+// should not block: mailbox, or else immediate, which can tear. The launcher
+// has no such pace to keep: `steady` takes FIFO rather than immediate.
+[[nodiscard]] VkPresentModeKHR choose_present_mode(std::span<const VkPresentModeKHR> modes, bool steady);
+
 struct Buffer {
     VkBuffer buffer{VK_NULL_HANDLE};
     VkDeviceMemory memory{VK_NULL_HANDLE};
@@ -119,7 +124,10 @@ public:
     // images and presents them: Android's present waits for the frame's GPU
     // work, which would otherwise come out of the game's time.
     // With present=false, still submits all GE/capture work without acquiring a swapchain image.
-    void end_frame(const Image *source, std::uint32_t source_width, std::uint32_t source_height, bool present = true);
+    // `steady` asks for no tearing, at the cost of waiting for the display
+    // (choose_present_mode); changing it may remake the swapchain.
+    void end_frame(const Image *source, std::uint32_t source_width, std::uint32_t source_height, bool present = true,
+                   bool steady = false);
     // Submits the commands recorded so far and moves on to the next slot
     // without waiting for them: for when a slot's resources run out mid-frame.
     VkCommandBuffer submit();
@@ -185,6 +193,10 @@ private:
     SDL_Window *window_{};
     VkSwapchainKHR swapchain_{VK_NULL_HANDLE};
     VkFormat swapchain_format_{};
+    VkPresentModeKHR present_mode_{VK_PRESENT_MODE_FIFO_KHR};
+    bool steady_{};
+    // Whether `steady` changes the mode on this surface.
+    bool steady_matters_{};
     VkExtent2D extent_{};
     std::vector<VkImage> swapchain_images_;
     VkCommandPool pool_{VK_NULL_HANDLE};

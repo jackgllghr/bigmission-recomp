@@ -582,6 +582,7 @@ std::string install_step(const install::Progress &progress) {
     case Step::Downloading:
         return progress.total == 0u ? std::string(tr(Text::InstallStepPreparing))
                                     : format(Text::InstallStepDownloading, {megabytes(progress.done), megabytes(progress.total)});
+    case Step::Unpacking: return std::string(tr(Text::InstallStepUnpacking));
     case Step::Extracting: return std::string(tr(Text::InstallStepExtracting));
     case Step::Generating: return std::string(tr(Text::InstallStepGenerating));
     case Step::Compiling:

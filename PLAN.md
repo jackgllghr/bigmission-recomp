@@ -167,14 +167,19 @@ chunk).
       setting explains the unofficial machine translation, downloads the pack
       a build is configured with (`SARUSARU_ENGLISH_PACK_*`, SHA-256 checked)
       and selects it. Packages refuse translation files.
-- [ ] Publish the first English pack in `sarusaru-translations` and configure
-      release builds with its URL, hash and size.
-- [ ] Save management (import, export, backups), on-screen keyboard, in-game
-      menu, chorded bindings.
+- [x] Publish the first English pack in `sarusaru-translations` and configure
+      release builds with its URL, hash and size (first published 2026-10-16;
+      the launcher also offers newer packs).
+- [x] In-game menu: the pause menu, with settings, bindings and saves.
+- [x] Saves screen: five save-state slots with thumbnails, the save folder on
+      desktops, and export and import through the document picker on Android.
+- [ ] Save import, export and backups on desktops; on-screen keyboard;
+      chorded bindings.
 - [ ] Installation housekeeping: remove modules built for older runtime
       interfaces, and report disk space and compiler needs before starting.
-- [ ] Android document picker, lifecycle handling and touch verification on
-      a device (see the Android chunk).
+- [x] Android document picker and on-screen touch controls.
+- [ ] Android lifecycle handling and touch verification on a device (see the
+      Android chunk).
 
 Implementation and investigation notes: `profiles/sarusaru/docs/settings-investigation.md`.
 
@@ -255,10 +260,15 @@ Decide the public release policy for those packages before publishing.
       the boot screens; Linux arm64 package installs (5½ min) and runs
       headless; Windows x64 cross-compiles with llvm-mingw and its game DLL
       builds as a player's launcher would.
-- [ ] First release workflow run; Windows and Linux x64 install and play.
+- [x] Release workflow: v0.1.0 (2026-10-15) to v0.3.1 (2026-11-12) published,
+      with AppImage, Flatpak and signed APK packages besides the first ones.
+- [x] Windows x64 installs and plays from the release package (player reports
+      for v0.3.1; see the player reports chunk for what goes wrong).
+- [ ] Linux x64: install and play from a release package.
 - [ ] macOS signing and notarisation (needs an Apple Developer ID).
 - [ ] Windows GUI subsystem (no console window) with logs to a file.
-- [ ] Release policy for public distribution (packages hold no game code).
+- [x] Release policy: public releases carry launcher packages only, with no
+      game files or game code.
 
 ### Android chunk (milestones 5 and 7)
 
@@ -335,8 +345,8 @@ code, unless that changes.
       (asking for `POST_NOTIFICATIONS` on Android 13+), and on the end stops
       it, leaving "installed" or "did not finish" if the player is away. The
       install screen says "this device" on Android. Still to do: verify the
-      service on the OnePlus 13 (leave the app mid-build and come back), the
-      toolchain build in CI.
+      service on the OnePlus 13 (leave the app mid-build and come back).
+      The toolchain builds in CI (`.github/workflows/android-toolchain.yml`).
 - [ ] Fallback for phones that cannot compile: the desktop launcher
       cross-compiles an Android module that the app imports.
 - [ ] Distribution channel: sideloaded APK first. Whether Google Play's rules
@@ -344,6 +354,33 @@ code, unless that changes.
 - [ ] If the release policy ever allows shipping generated code, a prebuilt
       game in the APK (as Dusklight does) replaces the on-device build, and
       the desktop model should be revisited with it.
+
+### Player reports chunk (v0.3.1)
+
+From [RecompLauncher](https://recomplauncher.com/game/bigmission-recomp) (four
+reports, all Windows) and GitHub, as of 2026-12-29.
+
+- [x] The game closes on opening the minigames
+      ([issue 44](https://github.com/jackgllghr/bigmission-recomp/issues/44)):
+      `sceWlanGetSwitchState` had no handler. The WLAN switch now reads as off
+      (`host/net/wlan.*`), the ad-hoc libraries start, and connecting fails with
+      the switch-off error through the game's own handler (`host/net/adhoc.*`).
+      The game then opens the system message dialog
+      (`host/utility/message_dialog.*`), shown as a short on-screen notice, and
+      returns to the minigame menu. Reproduced on the old build and checked on
+      macOS for Trial Battle, Album, Gacha Shop and Tutorial. Not reached: solo
+      battle, multiplayer battle and Saru Picture, which the test save has
+      locked. How a console delivers the errors is inferred from the game.
+- [ ] "Flickering black lines obscure the launcher" (Radeon RX 7900 XTX):
+      where a driver offers no mailbox mode the launcher presented
+      immediately, over images first cleared to black. On Windows it now waits
+      for the display (FIFO) and skips the clear under a full picture. The
+      cause is inferred from the code: to confirm on an AMD card.
+- [ ] The installation sticks or freezes (two reports, one fine after a
+      restart): cause unknown. Downloads now give up on a stalled connection
+      and retry, unpacking the compiler shows as its own step, some cores stay
+      free while compiling, and `install.log` names each command before it
+      runs. To do: read `install.log` from the next report.
 
 ## Proof and safety
 
@@ -446,11 +483,11 @@ networking (`sceNet*`, 21 in total).
         made outside the recomp (`UCJS10060MAIN`, mode 5, apparently from
         PPSSPP) loads: its data file decrypts, its file-list hash matches
         and its PARAM.SFO hashes are reproduced exactly. Still to come:
-        message dialog, OSK, a save made by a PSP, and whether this game's
+        OSK, yes/no message dialogs (the game asks none), a save made by a PSP, and whether this game's
         saves should be mode 3 (what the recomp writes) or mode 5 (what the
         sample uses).
-15. [ ] Ad-hoc networking: report "unavailable" faithfully so single-player
-        paths proceed; real multiplayer is out of scope for now.
+15. [x] Ad-hoc networking: report "unavailable" faithfully so single-player
+        paths proceed (WLAN switch off; game sharing stays unbound); real multiplayer is out of scope for now.
 16. [ ] Acceptance run: title screen, new game, representative level,
         save, restart and reload (milestone 2 gate).
 
@@ -522,19 +559,20 @@ In priority order:
 - GE: GPU results are not written back to guest memory; dithering, morph
   weights, some texture modes and Bezier/spline patches are missing, and draws
   without the stencil test do not update the stencil.
-- Utility dialogs: no message dialog or OSK; no dialog UI is drawn. Saves are
+- Utility dialogs: no OSK; messages show as a notice, no dialog UI is drawn. Saves are
   unchecked against PPSSPP and a PSP.
 - Unreached services: `ms0:` file paths, `umd0:` raw access, remaining
-  startup libraries, ad-hoc networking reported as unavailable.
+  startup libraries, game sharing, the multiplayer lobby.
 - Audio: SAS reverb is not yet compared against a PSP.
-- Windows and Linux x64: install and play from a release package has not been
-  verified, and the release workflow has never run.
-- Distribution: macOS signing and notarisation, a Windows build without a
-  console window, and the public release policy.
+- Player reports for v0.3.1: the launcher and installation fixes are
+  unconfirmed on the reporters' kind of machine.
+- Linux x64: install and play from a release package has not been verified.
+- Distribution: macOS signing and notarisation, and a Windows build without a
+  console window.
 - Android: the APK installs the game on the phone with the compiler it
-  ships and plays it (OnePlus 13). Next are a foreground service for the
-  installation, the unit-span choice and CI for the toolchain.
+  ships and plays it (OnePlus 13), and CI builds the toolchain. Next are
+  verifying the installation's foreground service and the unit-span choice.
 - Interpolation and FOV are unverified in cutscenes, dialogs and other stage
   types; higher simulation rates remain uncompensated.
-- Launcher: save management, on-screen keyboard; removal of
-  modules for older runtime interfaces.
+- Launcher: save import, export and backups on desktops, on-screen keyboard;
+  removal of modules for older runtime interfaces.

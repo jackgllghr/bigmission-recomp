@@ -34,6 +34,18 @@ int main() {
     };
     require(!encoded_swapchain_format(double_encoded), "accepted an sRGB image format for encoded GE output");
 
+    // The launcher never tears; the game never waits where it can help it.
+    {
+        const VkPresentModeKHR all[] = {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_FIFO_KHR};
+        const VkPresentModeKHR no_mailbox[] = {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_FIFO_KHR};
+        const VkPresentModeKHR fifo[] = {VK_PRESENT_MODE_FIFO_KHR};
+        require(choose_present_mode(all, true) == VK_PRESENT_MODE_MAILBOX_KHR &&
+                    choose_present_mode(all, false) == VK_PRESENT_MODE_MAILBOX_KHR, "mailbox is not preferred");
+        require(choose_present_mode(no_mailbox, true) == VK_PRESENT_MODE_FIFO_KHR, "the launcher would tear");
+        require(choose_present_mode(no_mailbox, false) == VK_PRESENT_MODE_IMMEDIATE_KHR, "the game would wait");
+        require(choose_present_mode(fifo, false) == VK_PRESENT_MODE_FIFO_KHR, "FIFO is not the fallback");
+    }
+
     // Image memory suballocation: aligned, first fit, merged when freed.
     {
         RangeAllocator ranges(1024u);

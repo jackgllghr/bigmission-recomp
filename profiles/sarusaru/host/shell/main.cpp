@@ -472,6 +472,15 @@ int play(SDL_Window *window, sarusaru::shell::VulkanContext &vulkan, sarusaru::u
         bool save_held = false, load_held = false;
         std::string state_notice;
         std::uint64_t notice_until{};
+        // The game's system message boxes, in the same place as the state notices.
+        game.messages.shown = [&](const sarusaru::utility::Message &message) {
+            using sarusaru::ui::Text;
+            constexpr std::uint32_t kNetworkErrors = 0x8041u;  // error facility
+            if (!message.text.empty()) state_notice = message.text;
+            else if (message.error >> 16u == kNetworkErrors) state_notice = sarusaru::ui::tr(Text::NoMultiplayer);
+            else state_notice = sarusaru::ui::format(Text::SystemError, {psprecomp::hex32(message.error)});
+            notice_until = SDL_GetTicksNS() + 4'000'000'000ull;
+        };
         // Texture packs can change while playing, but game-text patches are
         // fixed at startup and must match the snapshot's executable memory.
         std::string text_identity = current.translation_language;
@@ -806,8 +815,8 @@ int install_from_command_line(const std::filesystem::path &iso) {
     }
     sarusaru::install::GameBuilder builder(iso, sarusaru::supported_disc(), check.download_bytes);
     std::cout << "Installing from " << iso.string() << " with " << builder.jobs() << " compiler jobs\n";
-    constexpr const char *kSteps[] = {"Starting", "Preparing the compiler", "Reading the disc", "Generating the code",
-                                      "Compiling", "Linking", "Done", "Failed", "Cancelled"};
+    constexpr const char *kSteps[] = {"Starting", "Preparing the compiler", "Unpacking the compiler", "Reading the disc",
+                                      "Generating the code", "Compiling", "Linking", "Done", "Failed", "Cancelled"};
     Progress last;
     last.step = Progress::Step::Done;
     for (;;) {

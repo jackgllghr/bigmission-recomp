@@ -22,6 +22,7 @@
 #include "kernel/early_kernel.hpp"
 #include "kernel/interrupts.hpp"
 #include "kernel/sync.hpp"
+#include "net/adhoc.hpp"
 #include "modules/module_manager.hpp"
 #include "modules/utility_modules.hpp"
 #include "movie/psmf_player.hpp"
@@ -29,6 +30,7 @@
 #include "sas/sas.hpp"
 #include "umd/disc_image.hpp"
 #include "umd/umd_drive.hpp"
+#include "utility/message_dialog.hpp"
 #include "utility/savedata_dialog.hpp"
 #include "psprecomp/elf32.hpp"
 #include "psprecomp/runtime.hpp"
@@ -103,6 +105,7 @@ public:
     game::DrawDistance draw_distance;
     ge::Ge ge{kernel};
     rtc::Rtc rtc{kernel, rtc::Rtc::host_boot_local_unix_us()};
+    net::Adhocctl adhocctl;
     modules::UtilityModules utility_modules;
     modules::ModuleManager module_manager{kernel};
     audio::Audio audio{kernel};
@@ -110,6 +113,7 @@ public:
     audio::AtracLibrary atrac{audio::make_ffmpeg_decoder};
     movie::PsmfPlayer psmf_player{kernel, [this](const std::string &path) { return io.read_disc_file(path); }};
     utility::SavedataUtility savedata;
+    utility::MessageDialog messages;
 
 private:
     bool install_kernel();

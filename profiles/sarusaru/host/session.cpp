@@ -2,6 +2,8 @@
 
 #include "game_disc.hpp"
 #include "game_identity.hpp"
+#include "net/adhoc.hpp"
+#include "net/wlan.hpp"
 #include "psprecomp/common.hpp"
 #include "psprecomp/sha256.hpp"
 
@@ -96,6 +98,8 @@ GameSession::GameSession(const std::filesystem::path &executable, const std::fil
     camera_control_ = options.camera_control;
     ge::register_ge(ge, kernel, runtime);
     rtc::register_rtc(rtc, runtime);
+    net::register_wlan(runtime);
+    net::register_adhoc(adhocctl, kernel, runtime);
     modules::register_utility_modules(utility_modules, runtime);
     modules::register_module_manager(module_manager, runtime);
     audio::register_audio(audio, runtime);
@@ -103,6 +107,7 @@ GameSession::GameSession(const std::filesystem::path &executable, const std::fil
     audio::register_atrac(atrac, runtime);
     movie::register_psmf_player(psmf_player, runtime);
     utility::register_savedata(savedata, runtime);
+    utility::register_message_dialog(messages, runtime);
 
     // Module start context: the launch path as the argument, a stack above the
     // image, and a return into the kernel's thread-exit stub so that the end of

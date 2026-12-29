@@ -19,6 +19,13 @@ std::optional<VkSurfaceFormatKHR> encoded_swapchain_format(std::span<const VkSur
     return std::nullopt;
 }
 
+VkPresentModeKHR choose_present_mode(std::span<const VkPresentModeKHR> modes, bool steady) {
+    const auto offered = [&](VkPresentModeKHR mode) { return std::ranges::find(modes, mode) != modes.end(); };
+    if (offered(VK_PRESENT_MODE_MAILBOX_KHR)) return VK_PRESENT_MODE_MAILBOX_KHR;
+    if (!steady && offered(VK_PRESENT_MODE_IMMEDIATE_KHR)) return VK_PRESENT_MODE_IMMEDIATE_KHR;
+    return VK_PRESENT_MODE_FIFO_KHR;  // every surface has it
+}
+
 bool VulkanContext::create(SDL_Window *window, std::string &error) {
     window_ = window;
     if (!vk.load(error)) return false;
@@ -206,10 +213,8 @@ bool VulkanContext::create_swapchain(std::string &error) {
     vk.vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &mode_count, nullptr);
     std::vector<VkPresentModeKHR> modes(mode_count);
     vk.vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &mode_count, modes.data());
-    // The shell paces itself to guest time, so presentation should not block.
-    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
-    for (const auto candidate : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
-        if (std::ranges::find(modes, candidate) != modes.end()) mode = candidate;
+    const VkPresentModeKHR mode = choose_present_mode(modes, steady_);
+    steady_matters_ = choose_present_mode(modes, true) != choose_present_mode(modes, false);
 
     int width = 0, height = 0;
     SDL_GetWindowSizeInPixels(window_, &width, &height);
@@ -260,6 +265,8 @@ bool VulkanContext::create_swapchain(std::string &error) {
         return false;
     }
     swapchain_format_ = chosen->format;
+    if (mode != present_mode_) SDL_Log("Vulkan: present mode %d", static_cast<int>(mode));
+    present_mode_ = mode;
     vkGetSwapchainImagesKHR(device, swapchain_, &image_count, nullptr);
     swapchain_images_.resize(image_count);
     vkGetSwapchainImagesKHR(device, swapchain_, &image_count, swapchain_images_.data());
@@ -510,8 +517,13 @@ void VulkanContext::present_image(VkQueue present_queue, std::uint32_t index) {
     else if (result == VK_SUBOPTIMAL_KHR && !swapchain_stale_ && surface_changed()) swapchain_stale_ = true;
 }
 
-void VulkanContext::end_frame(const Image *source, std::uint32_t source_width, std::uint32_t source_height, bool present) {
+void VulkanContext::end_frame(const Image *source, std::uint32_t source_width, std::uint32_t source_height, bool present,
+                              bool steady) {
     std::string error;
+    if (steady != steady_) {
+        steady_ = steady;
+        if (steady_matters_) swapchain_stale_ = true;
+    }
     if (surface_lost_.exchange(false)) {
         pause_presenter();
         recreate_surface();
@@ -554,9 +566,14 @@ void VulkanContext::end_frame(const Image *source, std::uint32_t source_width, s
     if (present) {
         const VkImage target = swapchain_images_[index];
         transition(commands_, target, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        const VkClearColorValue black{};
-        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};
-        vkCmdClearColorImage(commands_, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1u, &range);
+        // Black around the picture, or alone; not under one that covers the
+        // window, where a torn frame could show it.
+        const bool covered = source != nullptr && source_width == extent_.width && source_height == extent_.height;
+        if (!covered) {
+            const VkClearColorValue black{};
+            const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};
+            vkCmdClearColorImage(commands_, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1u, &range);
+        }
         if (source != nullptr && source_width != 0u && source_height != 0u) {
             // Letterbox the guest picture at its aspect ratio.
             const double scale = std::min(static_cast<double>(extent_.width) / source_width,

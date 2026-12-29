@@ -44,6 +44,9 @@ bool download_verified(ProcessGroup &processes, std::string_view url, std::strin
         }
     });
     const auto fetched = processes.run({path_argument(*curl), "--fail", "--location", "--silent", "--show-error",
+                                        // A connection that stalls is dropped and tried again, not waited on for good.
+                                        "--connect-timeout", "30", "--speed-limit", "1024", "--speed-time", "60",
+                                        "--retry", "3",
                                         "--output", path_argument(partial), std::string(url)});
     finished = true;
     watcher.join();

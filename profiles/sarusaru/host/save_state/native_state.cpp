@@ -42,6 +42,8 @@ struct SessionCodec {
     template<class A> static void visit(A &a, gpu::LightingState &v) { a(v.material_update, v.material_emissive, v.material_diffuse, v.material_specular, v.specular_power, v.ambient_color, v.ambient_alpha, v.mode, v.reverse_normals, v.lights); }
     template<class A> static void visit(A &a, gpu::FogState &v) { a(v.enabled, v.end, v.scale, v.color); }
     template<class A> static void visit(A &a, rtc::Rtc &v) { a(v.boot_local_unix_us_); }
+    template<class A> static void visit(A &a, net::Adhocctl &v) { a(v.handlers_); }
+    template<class A> static void visit(A &a, net::Adhocctl::Handler &v) { a(v.function, v.argument, v.gp); }
     template<class A> static void visit(A &a, modules::UtilityModules &v) { a(v.loaded_); }
     template<class A> static void visit(A &a, modules::ModuleManager &v) { a(v.main_uid_, v.modules_); }
     template<class A> static void visit(A &a, modules::ModuleManager::Module &v) { a(v.path, v.started); }
@@ -131,6 +133,7 @@ struct NativeState::Data {
     game::OrbitCamera orbit_camera;
     ge::Ge ge;
     rtc::Rtc rtc;
+    net::Adhocctl adhocctl;
     modules::UtilityModules utility_modules;
     modules::ModuleManager module_manager;
     audio::Audio audio;
@@ -138,15 +141,15 @@ struct NativeState::Data {
     game::GameplayCamera camera;
     audio::AtracLibrary atrac;
     movie::PsmfPlayer psmf_player;
-    utility::DialogLifecycle dialog;
+    utility::DialogLifecycle dialog, message_dialog;
     std::vector<std::uint8_t> kernel, ram, vram, scratch, gpu;
     psprecomp::AllegrexContext cpu;
     psprecomp::Runtime::DispatchState dispatch;
-    explicit Data(GameSession &g) : destination(&g), startup_hle(g.startup_hle), umd(g.umd), io(g.io), controller(g.controller), display(g.display), frame_rate(g.frame_rate), intro_logos(g.intro_logos), orbit_camera(g.orbit_camera), ge(g.ge), rtc(g.rtc), utility_modules(g.utility_modules), module_manager(g.module_manager), audio(g.audio), sas(g.sas), camera(g.display), atrac(SessionCodec::empty_atrac(g)), psmf_player(SessionCodec::empty_movie(g)), dialog(g.savedata.dialog) {
+    explicit Data(GameSession &g) : destination(&g), startup_hle(g.startup_hle), umd(g.umd), io(g.io), controller(g.controller), display(g.display), frame_rate(g.frame_rate), intro_logos(g.intro_logos), orbit_camera(g.orbit_camera), ge(g.ge), rtc(g.rtc), adhocctl(g.adhocctl), utility_modules(g.utility_modules), module_manager(g.module_manager), audio(g.audio), sas(g.sas), camera(g.display), atrac(SessionCodec::empty_atrac(g)), psmf_player(SessionCodec::empty_movie(g)), dialog(g.savedata.dialog), message_dialog(g.messages.dialog) {
         SessionCodec::camera(camera,g.gameplay_camera);
     }
     template<class A> void contents(A &a) {
-        a(startup_hle, umd, io, controller, display, frame_rate, intro_logos, orbit_camera, ge, rtc, utility_modules, module_manager, audio, sas, camera, atrac, psmf_player, dialog, kernel, ram, vram, scratch, gpu);
+        a(startup_hle, umd, io, controller, display, frame_rate, intro_logos, orbit_camera, ge, rtc, adhocctl, utility_modules, module_manager, audio, sas, camera, atrac, psmf_player, dialog, message_dialog, kernel, ram, vram, scratch, gpu);
         a(cpu.gpr,cpu.hi,cpu.lo,cpu.pc,cpu.fpr,cpu.fcr31,cpu.vfpu,cpu.vfpu_ctrl,cpu.next_pc,cpu.in_delay_slot,cpu.load_linked,dispatch.since_import,dispatch.work);
     }
 };
@@ -170,8 +173,8 @@ void NativeState::save(GameSession &g,const std::filesystem::path &path,const st
     NativeArchive<false> a;
     std::string identity=host_identity(), config=configuration;
     a.output.section("BigMissionState",1); a(identity,config);
-    a(g.startup_hle,g.umd,g.io,g.controller,g.display,g.frame_rate,g.intro_logos,g.orbit_camera,g.ge,g.rtc,
-      g.utility_modules,g.module_manager,g.audio,g.sas,g.gameplay_camera,g.atrac,g.psmf_player,g.savedata.dialog);
+    a(g.startup_hle,g.umd,g.io,g.controller,g.display,g.frame_rate,g.intro_logos,g.orbit_camera,g.ge,g.rtc,g.adhocctl,
+      g.utility_modules,g.module_manager,g.audio,g.sas,g.gameplay_camera,g.atrac,g.psmf_player,g.savedata.dialog,g.messages.dialog);
     auto kernel=KernelSnapshot::capture(g.kernel,g.sync,g.interrupts).encode();
     auto ram=g.runtime.memory().bytes(), vram=g.runtime.memory().vram_bytes();
     std::vector<std::uint8_t> scratch(psprecomp::GuestMemory::kScratchpadSize);
@@ -230,12 +233,14 @@ void NativeState::apply(GameSession &g) && {
     swap(g.orbit_camera,data_->orbit_camera);
     swap(g.ge,data_->ge);
     swap(g.rtc,data_->rtc);
+    swap(g.adhocctl,data_->adhocctl);
     swap(g.utility_modules,data_->utility_modules);
     swap(g.module_manager,data_->module_manager);
     swap(g.audio,data_->audio);
     swap(g.sas,data_->sas);
     SessionCodec::camera(g.gameplay_camera,data_->camera);
     swap(g.atrac,data_->atrac); swap(g.psmf_player,data_->psmf_player); swap(g.savedata.dialog,data_->dialog);
+    swap(g.messages.dialog,data_->message_dialog);
     g.runtime.memory().copy_in(psprecomp::GuestMemory::kPhysicalBase,data_->ram);
     g.runtime.memory().copy_in(psprecomp::GuestMemory::kVramPhysicalBase,data_->vram);
     g.runtime.memory().copy_in(psprecomp::GuestMemory::kScratchpadBase,data_->scratch);
