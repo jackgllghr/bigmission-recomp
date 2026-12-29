@@ -62,8 +62,9 @@ struct Kit {
 void request_xcode_tools();
 
 // The toolchain, downloading the Windows one first if need be; `downloaded`
-// reports bytes as they arrive. Empty with `error` set on failure.
+// reports bytes as they arrive, and `unpacking` is called once they all have.
+// Empty with `error` set on failure.
 [[nodiscard]] std::optional<Toolchain> prepare_toolchain(ProcessGroup &processes, const Kit &kit,
-    const std::function<void(std::uint64_t)> &downloaded, std::string &error);
+    const std::function<void(std::uint64_t)> &downloaded, const std::function<void()> &unpacking, std::string &error);
 
 } // namespace sarusaru::install

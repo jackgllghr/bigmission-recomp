@@ -60,12 +60,14 @@ std::filesystem::path llvm_mingw_compiler(const std::filesystem::path &directory
 
 // Downloads and unpacks the pinned llvm-mingw.
 bool download_llvm_mingw(ProcessGroup &processes, const std::filesystem::path &directory,
-                         const std::function<void(std::uint64_t)> &downloaded, std::string &error) {
+                         const std::function<void(std::uint64_t)> &downloaded, const std::function<void()> &unpacking,
+                         std::string &error) {
     const auto root = directory.parent_path();
     std::error_code ignored;
     std::filesystem::create_directories(root, ignored);
     const auto archive = root / (directory.filename().string() + ".zip");
     if (!download_verified(processes, kLlvmMingwUrl, kLlvmMingwSha256, archive, downloaded, error)) return false;
+    unpacking();
     std::filesystem::remove_all(directory, ignored);
     const auto unpacked = processes.run({path_argument(system_tool("tar.exe")), "-xf", path_argument(archive),
                                          "-C", path_argument(root)});
@@ -168,7 +170,7 @@ void request_xcode_tools() {
 }
 
 std::optional<Toolchain> prepare_toolchain(ProcessGroup &processes, const Kit &kit,
-    const std::function<void(std::uint64_t)> &downloaded, std::string &error) {
+    const std::function<void(std::uint64_t)> &downloaded, const std::function<void()> &unpacking, std::string &error) {
     Toolchain toolchain;
     toolchain.compile_flags = {"-std=c++20", "-fvisibility=hidden"};
     for (auto &flag : words(kOptimization)) toolchain.compile_flags.push_back(std::move(flag));
@@ -246,7 +248,8 @@ std::optional<Toolchain> prepare_toolchain(ProcessGroup &processes, const Kit &k
             error = "No per-user data directory for the compiler";
             return std::nullopt;
         }
-        if (!is_file(llvm_mingw_compiler(*directory)) && !download_llvm_mingw(processes, *directory, downloaded, error))
+        if (!is_file(llvm_mingw_compiler(*directory)) &&
+            !download_llvm_mingw(processes, *directory, downloaded, unpacking, error))
             return std::nullopt;
         toolchain.compiler = path_argument(llvm_mingw_compiler(*directory));
         toolchain.link_flags = {"-shared"};

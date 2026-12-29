@@ -19,7 +19,7 @@
 namespace sarusaru::install {
 
 struct Progress {
-    enum class Step { Starting, Downloading, Extracting, Generating, Compiling, Linking, Done, Failed, Cancelled };
+    enum class Step { Starting, Downloading, Unpacking, Extracting, Generating, Compiling, Linking, Done, Failed, Cancelled };
     Step step{Step::Starting};
     // Downloading: bytes of `total`; Compiling: units of `total`.
     std::uint64_t done{};
@@ -73,7 +73,8 @@ private:
 };
 
 // Compiler jobs for `cores` logical cores and `memory_mib` of RAM: each
-// generated unit can take about 1.5 GiB to compile.
+// generated unit can take about 1.5 GiB to compile. Some cores are left free, so
+// the launcher and the rest of the computer stay responsive meanwhile.
 [[nodiscard]] std::uint32_t compile_jobs(int cores, int memory_mib);
 
 } // namespace sarusaru::install

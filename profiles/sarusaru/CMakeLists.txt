@@ -116,7 +116,7 @@ target_link_libraries(sarusaru_translation PUBLIC sarusaru_gpu)
 # PSP-format save data. aes.c is tiny-AES-c, compiled as C++ like the rest.
 add_library(sarusaru_savedata STATIC
     host/save_data/aes128.cpp host/save_data/param_sfo.cpp host/save_data/savedata_crypto.cpp
-    host/save_data/savedata_store.cpp host/utility/savedata_dialog.cpp third_party/tiny_aes/aes.c)
+    host/save_data/savedata_store.cpp host/utility/savedata_dialog.cpp host/utility/message_dialog.cpp third_party/tiny_aes/aes.c)
 set_source_files_properties(third_party/tiny_aes/aes.c PROPERTIES LANGUAGE CXX)
 target_include_directories(sarusaru_savedata PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/host" "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 target_link_libraries(sarusaru_savedata PUBLIC psprecomp_runtime sarusaru_platform)
@@ -259,6 +259,10 @@ if(PSPRECOMP_BUILD_PROFILE_TESTS)
     target_include_directories(sarusaru_rtc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
     target_link_libraries(sarusaru_rtc_tests PRIVATE psprecomp_runtime)
     add_test(NAME sarusaru_rtc_tests COMMAND sarusaru_rtc_tests)
+    add_executable(sarusaru_wlan_tests tests/wlan_tests.cpp host/net/wlan.cpp host/net/adhoc.cpp host/kernel/early_kernel.cpp)
+    target_include_directories(sarusaru_wlan_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
+    target_link_libraries(sarusaru_wlan_tests PRIVATE psprecomp_runtime)
+    add_test(NAME sarusaru_wlan_tests COMMAND sarusaru_wlan_tests)
     add_executable(sarusaru_module_tests tests/module_tests.cpp host/modules/utility_modules.cpp)
     target_include_directories(sarusaru_module_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
     target_link_libraries(sarusaru_module_tests PRIVATE psprecomp_runtime)
@@ -282,6 +286,9 @@ if(PSPRECOMP_BUILD_PROFILE_TESTS)
     add_executable(sarusaru_savedata_dialog_tests tests/savedata_dialog_tests.cpp)
     target_link_libraries(sarusaru_savedata_dialog_tests PRIVATE sarusaru_savedata)
     add_test(NAME sarusaru_savedata_dialog_tests COMMAND sarusaru_savedata_dialog_tests)
+    add_executable(sarusaru_message_dialog_tests tests/message_dialog_tests.cpp)
+    target_link_libraries(sarusaru_message_dialog_tests PRIVATE sarusaru_savedata)
+    add_test(NAME sarusaru_message_dialog_tests COMMAND sarusaru_message_dialog_tests)
     add_executable(sarusaru_atrac_tests tests/atrac_tests.cpp)
     target_link_libraries(sarusaru_atrac_tests PRIVATE sarusaru_atrac)
     sarusaru_use_ffmpeg(sarusaru_atrac_tests)
@@ -505,7 +512,7 @@ endfunction()
 add_library(sarusaru_session STATIC host/save_state/native_state.cpp host/session.cpp host/startup_hle.cpp host/kernel/early_kernel.cpp
     host/kernel/sync.cpp host/kernel/interrupts.cpp host/umd/umd_drive.cpp host/ctrl/controller.cpp
     host/display/display.cpp host/ge/ge.cpp host/io/io_manager.cpp
-    host/rtc/rtc.cpp host/modules/utility_modules.cpp host/modules/module_manager.cpp host/audio/audio.cpp
+    host/rtc/rtc.cpp host/net/wlan.cpp host/net/adhoc.cpp host/modules/utility_modules.cpp host/modules/module_manager.cpp host/audio/audio.cpp
     host/sas/sas.cpp)
 target_include_directories(sarusaru_session PUBLIC "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/host")
 target_link_libraries(sarusaru_session PUBLIC sarusaru_ppst sarusaru_game_module sarusaru_disc sarusaru_savedata sarusaru_atrac sarusaru_gpu

@@ -260,7 +260,15 @@ void Layer::present() {
         capturing = vulkan_.create_buffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, capture_buffer_);
     }
     if (capturing) vulkan_.copy_to_buffer(*image, image->width, image->height, capture_buffer_);
-    vulkan_.end_frame(image, image != nullptr ? image->width : 0u, image != nullptr ? image->height : 0u);
+    // Without tearing on Windows, where drivers without mailbox (AMD's) would
+    // otherwise present the launcher immediately. Elsewhere waiting for the
+    // display can stall a hidden window.
+#if defined(_WIN32)
+    constexpr bool kSteady = true;
+#else
+    constexpr bool kSteady = false;
+#endif
+    vulkan_.end_frame(image, image != nullptr ? image->width : 0u, image != nullptr ? image->height : 0u, true, kSteady);
     if (!capturing) return;
     vulkan_.vkQueueWaitIdle(vulkan_.queue);
     SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ABGR8888, capture_buffer_.mapped,

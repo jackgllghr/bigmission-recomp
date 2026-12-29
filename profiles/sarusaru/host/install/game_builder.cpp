@@ -38,6 +38,9 @@ public:
         out_ << "(exit " << result.exit_code << ")\n\n";
         out_.flush();
     }
+    // Before a command runs, so that the log of an installation that hung
+    // ends with what it was doing.
+    void starting(const std::vector<std::string> &args) { line("> " + command_line(args)); }
     void line(const std::string &text) {
         std::lock_guard lock(mutex_);
         out_ << text << '\n';
@@ -54,7 +57,7 @@ private:
 } // namespace
 
 std::uint32_t compile_jobs(int cores, int memory_mib) {
-    const std::uint32_t by_cores = cores > 0 ? static_cast<std::uint32_t>(cores) : 1u;
+    const std::uint32_t by_cores = cores > 1 ? static_cast<std::uint32_t>(cores - std::max(1, cores / 8)) : 1u;
     const std::uint32_t by_memory = memory_mib > 0 ? static_cast<std::uint32_t>(memory_mib) / 1536u : 1u;
     return std::clamp(std::min(by_cores, by_memory), 1u, 32u);
 }
@@ -130,6 +133,7 @@ void GameBuilder::install() {
                                path_argument(log.path()));
     };
     const auto run = [this, &log](const std::vector<std::string> &args) {
+        log.starting(args);
         auto result = processes_.run(args);
         log.command(args, result);
         if (cancelled_) throw Cancelled{};
@@ -137,6 +141,8 @@ void GameBuilder::install() {
     };
 
     // The compiler first: on Windows it may need downloading.
+    log.line("compile jobs: " + std::to_string(jobs_));
+    log.line("preparing the compiler");
     set(Progress::Step::Downloading, 0u, progress().total);
     std::string error;
     const auto toolchain = prepare_toolchain(processes_, *kit, [this](std::uint64_t bytes) {
@@ -145,6 +151,9 @@ void GameBuilder::install() {
             progress_.done = bytes;
         }
         report();
+    }, [this, &log] {
+        log.line("unpacking the compiler");
+        set(Progress::Step::Unpacking);
     }, error);
     if (cancelled_) throw Cancelled{};
     if (!toolchain) throw psprecomp::Error(error);
@@ -193,6 +202,7 @@ void GameBuilder::install() {
             args.push_back("-c");
             args.insert(args.end(), toolchain->compile_flags.begin(), toolchain->compile_flags.end());
             args.insert(args.end(), {path_argument(sources[index]), "-o", objects[index]});
+            log.starting(args);
             auto result = processes_.run(args);
             log.command(args, result);
             if (!result.ok()) {
